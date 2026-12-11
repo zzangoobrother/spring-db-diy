@@ -325,6 +325,87 @@ class SimpleConnectionPoolTest {
         assertThat(pool.availablePermits()).isEqualTo(10);
     }
 
+    private static class CountingDataSource implements com.diy.framework.jdbc.DataSource {
+        private final com.diy.framework.jdbc.DataSource delegate = new DriverManagerDataSource(URL, "sa", "");
+        private final List<Connection> created = new ArrayList<>();
+
+        @Override
+        public Connection getConnection() throws SQLException {
+            final Connection connection = delegate.getConnection();
+            created.add(connection);
+            return connection;
+        }
+    }
+
+    @Test
+    @DisplayName("minIdle 만큼 물리 커넥션이 생성 직후 미리 만들어진다.")
+    void warmUpCreatesMinIdle() {
+        final CountingDataSource counting = new CountingDataSource();
+
+        final SimpleConnectionPool warmed = new SimpleConnectionPool(counting, 3, 5, Duration.ofMillis(200));
+        createdPools.add(warmed);
+
+        assertThat(counting.created).hasSize(3);
+        assertThat(warmed.idleCount()).isEqualTo(3);
+        assertThat(warmed.availablePermits()).isEqualTo(5);
+    }
+
+    @Test
+    @DisplayName("warm-up 된 커넥션은 첫 대여 때 새로 만들지 않고 재사용한다.")
+    void warmedConnectionIsReused() throws SQLException {
+        final CountingDataSource counting = new CountingDataSource();
+        final SimpleConnectionPool warmed = new SimpleConnectionPool(counting, 2, 5, Duration.ofMillis(200));
+        createdPools.add(warmed);
+
+        try (Connection connection = warmed.getConnection()) {
+            assertThat(counting.created).hasSize(2);
+            assertThat(counting.created).contains(physicalOf(connection));
+        }
+    }
+
+    @Test
+    @DisplayName("minIdle 이 음수이거나 maxPoolSize 보다 크면 예외가 발생한다.")
+    void invalidMinIdle() {
+        final com.diy.framework.jdbc.DataSource ds = new DriverManagerDataSource(URL, "sa", "");
+
+        assertThatThrownBy(() -> new SimpleConnectionPool(ds, -1, 5, Duration.ofMillis(200)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new SimpleConnectionPool(ds, 6, 5, Duration.ofMillis(200)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("warm-up 도중 생성이 실패하면 예외가 나고 앞서 만든 커넥션은 모두 닫힌다.")
+    void warmUpFailureClosesCreated() {
+        final CountingDataSource counting = new CountingDataSource();
+        final int[] calls = {0};
+
+        assertThatThrownBy(() -> new SimpleConnectionPool(() -> {
+            if (++calls[0] == 3) {
+                throw new SQLException("생성 실패");
+            }
+            return counting.getConnection();
+        }, 5, 5, Duration.ofMillis(200)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasCauseInstanceOf(SQLException.class);
+
+        assertThat(counting.created).hasSize(2);
+        assertThat(counting.created).allSatisfy(c -> assertThat(c.isClosed()).isTrue());
+    }
+
+    @Test
+    @DisplayName("풀을 종료하면 warm-up 된 유휴 커넥션도 물리적으로 닫힌다.")
+    void closeClosesWarmedConnections() {
+        final CountingDataSource counting = new CountingDataSource();
+        final SimpleConnectionPool warmed = new SimpleConnectionPool(counting, 3, 5, Duration.ofMillis(200));
+
+        warmed.close();
+
+        assertThat(counting.created).hasSize(3);
+        assertThat(counting.created).allSatisfy(c -> assertThat(c.isClosed()).isTrue());
+        assertThat(warmed.idleCount()).isZero();
+    }
+
     private StatementProxyHandler handlerOf(final Statement statementProxy) {
         return (StatementProxyHandler) Proxy.getInvocationHandler(statementProxy);
     }

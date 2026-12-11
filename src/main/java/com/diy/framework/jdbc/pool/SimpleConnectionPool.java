@@ -16,11 +16,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public class SimpleConnectionPool implements DataSource, AutoCloseable {
 
     private static final String SHUTDOWN_MESSAGE = "커넥션 풀이 종료되었습니다.";
+    private static final int DEFAULT_MIN_IDLE = 0;
     private static final int DEFAULT_MAX_POOL_SIZE = 10;
     private static final Duration DEFAULT_CONNECTION_TIMEOUT = Duration.ofSeconds(3);
     private static final int VALIDATION_TIMEOUT_SECONDS = 1;
 
     private final DataSource dataSource;
+    private final int minIdle;
     private final int maxPoolSize;
     private final Duration connectionTimeout;
 
@@ -31,20 +33,42 @@ public class SimpleConnectionPool implements DataSource, AutoCloseable {
     private final AtomicBoolean shutdown = new AtomicBoolean(false);
 
     public SimpleConnectionPool(final DataSource dataSource) {
-        this(dataSource, DEFAULT_MAX_POOL_SIZE, DEFAULT_CONNECTION_TIMEOUT);
+        this(dataSource, DEFAULT_MIN_IDLE, DEFAULT_MAX_POOL_SIZE, DEFAULT_CONNECTION_TIMEOUT);
     }
 
     public SimpleConnectionPool(final DataSource dataSource, final int maxPoolSize, final Duration connectionTimeout) {
+        this(dataSource, DEFAULT_MIN_IDLE, maxPoolSize, connectionTimeout);
+    }
+
+    public SimpleConnectionPool(final DataSource dataSource, final int minIdle, final int maxPoolSize,
+                                final Duration connectionTimeout) {
         if (maxPoolSize <= 0) {
             throw new IllegalArgumentException("maxPoolSize 는 1 이상이어야 합니다. maxPoolSize=" + maxPoolSize);
+        }
+        if (minIdle < 0 || minIdle > maxPoolSize) {
+            throw new IllegalArgumentException(
+                    "minIdle 은 0 이상 maxPoolSize 이하여야 합니다. minIdle=" + minIdle + ", maxPoolSize=" + maxPoolSize);
         }
         if (connectionTimeout == null || connectionTimeout.isNegative()) {
             throw new IllegalArgumentException("connectionTimeout 은 null 이거나 음수일 수 없습니다.");
         }
         this.dataSource = dataSource;
+        this.minIdle = minIdle;
         this.maxPoolSize = maxPoolSize;
         this.connectionTimeout = connectionTimeout;
         this.permits = new Semaphore(maxPoolSize, true);
+        warmUp();
+    }
+
+    private void warmUp() {
+        try {
+            for (int i = 0; i < minIdle; i++) {
+                idle.offer(createEntry());
+            }
+        } catch (final SQLException | RuntimeException e) {
+            closeIdle();
+            throw new IllegalStateException("커넥션 풀 초기화(warm-up)에 실패했습니다. minIdle=" + minIdle, e);
+        }
     }
 
     @Override
@@ -97,6 +121,10 @@ public class SimpleConnectionPool implements DataSource, AutoCloseable {
             closeQuietly(entry.physical());
         }
 
+        return createEntry();
+    }
+
+    private PoolEntry createEntry() throws SQLException {
         final Connection physical = dataSource.getConnection();
         try {
             return new PoolEntry(physical, ConnectionState.capture(physical));
