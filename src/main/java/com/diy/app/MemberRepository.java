@@ -1,65 +1,54 @@
 package com.diy.app;
 
 import com.diy.framework.context.annotation.Component;
-import com.diy.framework.jdbc.DataSource;
+import com.diy.framework.jdbc.JdbcTemplate;
+import com.diy.framework.jdbc.RowMapper;
 
-import java.sql.Connection;
 import java.sql.PreparedStatement;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Optional;
 
 @Component
 public class MemberRepository {
+    private static final RowMapper<Member> MEMBER_MAPPER = rs -> new Member(rs.getString("member_id"), rs.getInt("money"));
 
-    private final DataSource dataSource;
+    private final JdbcTemplate jdbcTemplate;
 
-    public MemberRepository(DataSource dataSource) {
-        this.dataSource = dataSource;
+    public MemberRepository(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public void save(final Member member) throws SQLException {
-        final String sql = "insert into member (member_id, money) values (?, ?)";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        jdbcTemplate.update(conn -> {
+            PreparedStatement ps = conn.prepareStatement("insert into member (member_id, money) values (?, ?)");
             ps.setString(1, member.getMemberId());
             ps.setInt(2, member.getMoney());
-            ps.executeUpdate();
-        }
+            return ps;
+        });
     }
 
     public Optional<Member> findById(final String memberId) throws SQLException {
-        final String sql = "select * from member where member_id = ?";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        return jdbcTemplate.queryForObject(conn -> {
+            PreparedStatement ps = conn.prepareStatement("select * from member where member_id = ?");
             ps.setString(1, memberId);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (!rs.next()) {
-                    return Optional.empty();
-                }
-
-                return Optional.of(new Member(rs.getString("member_id"), rs.getInt("money")));
-            }
-        }
+            return ps;
+        }, MEMBER_MAPPER);
     }
 
     public int update(final Member member) throws SQLException {
-        final String sql = "update member set money = ? where member_id = ?";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        return jdbcTemplate.update(conn -> {
+            PreparedStatement ps = conn.prepareStatement("update member set money = ? where member_id = ?");
             ps.setInt(1, member.getMoney());
             ps.setString(2, member.getMemberId());
-            return ps.executeUpdate();
-        }
+            return ps;
+        });
     }
 
     public void delete(final String memberId) throws SQLException {
-        final String sql = "delete from member where member_id = ?";
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
+        jdbcTemplate.update(conn -> {
+            PreparedStatement ps = conn.prepareStatement("delete from member where member_id = ?");
             ps.setString(1, memberId);
-            ps.executeUpdate();
-        }
+            return ps;
+        });
     }
 }
