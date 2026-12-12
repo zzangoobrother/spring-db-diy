@@ -2,6 +2,7 @@ package com.diy.app;
 
 import com.diy.framework.context.ApplicationContext;
 import com.diy.framework.jdbc.DataSource;
+import com.diy.framework.jdbc.JdbcTemplate;
 import com.diy.framework.jdbc.pool.SimpleConnectionPool;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,5 +26,17 @@ class DataSourceConfigTest {
         try (Connection connection = dataSource.getConnection()) {
             assertThat(connection.isValid(1)).isTrue();
         }
+    }
+
+    @Test
+    @DisplayName("JdbcTemplate 빈은 DataSource 빈과 같은 인스턴스(같은 커넥션 풀)를 사용한다.")
+    void jdbcTemplateSharesDataSource() {
+        final ApplicationContext context = new ApplicationContext("com.diy.app");
+        context.initialize();
+
+        final JdbcTemplate jdbcTemplate = context.getBean(JdbcTemplate.class);
+
+        assertThat(jdbcTemplate).isNotNull();
+        assertThat(jdbcTemplate.getDataSource()).isSameAs(context.getBean(DataSource.class));
     }
 }

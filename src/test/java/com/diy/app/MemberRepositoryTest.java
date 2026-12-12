@@ -2,6 +2,7 @@ package com.diy.app;
 
 import com.diy.framework.jdbc.DataSource;
 import com.diy.framework.jdbc.DriverManagerDataSource;
+import com.diy.framework.jdbc.JdbcTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -24,7 +25,7 @@ class MemberRepositoryTest {
     @BeforeEach
     void setUp() throws SQLException {
         DataSource dataSource = new DriverManagerDataSource(URL, "sa", "");
-        memberRepository = new MemberRepository(dataSource);
+        memberRepository = new MemberRepository(new JdbcTemplate(dataSource));
 
         try (Connection conn = dataSource.getConnection();
              Statement stmt = conn.createStatement()) {
