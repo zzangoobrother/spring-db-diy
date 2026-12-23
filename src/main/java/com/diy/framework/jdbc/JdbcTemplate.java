@@ -36,10 +36,12 @@ public class JdbcTemplate {
     }
 
     private <T> T execute(PreparedStatementCreator psc, Object[] args, PreparedStatementCallback<T> action) throws SQLException {
-        try (Connection conn = dataSource.getConnection();
-             PreparedStatement pstmt = psc.createPreparedStatement(conn)) {
+        Connection conn = DataSourceUtils.getConnection(dataSource);
+        try (PreparedStatement pstmt = psc.createPreparedStatement(conn)) {
             bindArgs(pstmt, args);
             return action.doInPreparedStatement(pstmt);
+        } finally {
+            DataSourceUtils.releaseConnection(conn, dataSource);
         }
     }
 

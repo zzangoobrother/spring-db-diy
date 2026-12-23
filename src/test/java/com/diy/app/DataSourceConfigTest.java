@@ -39,4 +39,13 @@ class DataSourceConfigTest {
         assertThat(jdbcTemplate).isNotNull();
         assertThat(jdbcTemplate.getDataSource()).isSameAs(context.getBean(DataSource.class));
     }
+
+    @Test
+    @DisplayName("MemberService 는 인터페이스 타입(PlatformTransactionManager)으로 생성자 주입된다.")
+    void memberServiceInjected() {
+        final ApplicationContext context = new ApplicationContext("com.diy.app");
+        context.initialize();
+
+        assertThat(context.getBean(MemberService.class)).isNotNull();
+    }
 }

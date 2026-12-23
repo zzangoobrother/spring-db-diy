@@ -3,10 +3,12 @@ package com.diy.app;
 import com.diy.framework.context.annotation.Bean;
 import com.diy.framework.context.annotation.Component;
 import com.diy.framework.jdbc.DataSource;
+import com.diy.framework.jdbc.DataSourceTransactionManager;
 import com.diy.framework.jdbc.DriverManagerDataSource;
 import com.diy.framework.jdbc.JdbcTemplate;
 import com.diy.framework.jdbc.NamedParameterJdbcTemplate;
 import com.diy.framework.jdbc.pool.SimpleConnectionPool;
+import com.diy.framework.transaction.PlatformTransactionManager;
 
 import java.time.Duration;
 
@@ -35,5 +37,10 @@ public class DataSourceConfig {
     @Bean
     public NamedParameterJdbcTemplate namedParameterJdbcTemplate(JdbcTemplate jdbcTemplate) {
         return new NamedParameterJdbcTemplate(jdbcTemplate);
+    }
+
+    @Bean
+    public PlatformTransactionManager transactionManager(DataSource dataSource) {
+        return new DataSourceTransactionManager(dataSource);
     }
 }
